@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import CoreBluetooth
 
 struct BLEDevice: Identifiable {
@@ -24,7 +25,6 @@ final class BluetoothManager: NSObject, ObservableObject {
 
     private var central: CBCentralManager!
     private var connectedPeripheral: CBPeripheral?
-    private let targetService = CBUUID(string: "FE95")
 
     override init() {
         super.init()
