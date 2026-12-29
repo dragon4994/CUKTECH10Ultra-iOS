@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContentView: View {
+    @StateObject private var bluetooth = BluetoothManager()
     private let cyan = Color(red: 0.12, green: 0.86, blue: 0.92)
     private let panel = Color(red: 0.075, green: 0.11, blue: 0.16)
 
@@ -8,69 +9,114 @@ struct ContentView: View {
         ZStack {
             Color(red: 0.025, green: 0.04, blue: 0.07).ignoresSafeArea()
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text("CUKTECH").font(.caption.weight(.bold)).tracking(3).foregroundStyle(cyan)
-                            Text("10 Ultra").font(.largeTitle.bold()).foregroundStyle(.white)
-                        }
-                        Spacer()
-                        Label("Chưa kết nối", systemImage: "bolt.slash.circle")
-                            .font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                            .padding(.horizontal, 12).padding(.vertical, 9)
-                            .background(.orange.opacity(0.12), in: Capsule())
+                VStack(alignment: .leading, spacing: 18) {
+                    header
+                    connectionPanel
+                    if let name = bluetooth.connectedName {
+                        gattPanel(name: name)
+                    } else {
+                        devicePanel
                     }
-                    HStack(spacing: 12) {
-                        metric("Công suất", value: "-- W", symbol: "bolt.fill")
-                        metric("Nhiệt độ", value: "-- °C", symbol: "thermometer")
-                    }
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("PIN & NĂNG LƯỢNG").font(.caption.bold()).tracking(1.5).foregroundStyle(cyan)
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text("--").font(.system(size: 54, weight: .bold, design: .rounded))
-                            Text("%").font(.title2.bold()).foregroundStyle(.secondary)
-                            Spacer()
-                            Text("Dung lượng pin").font(.caption).foregroundStyle(.secondary)
-                        }
-                        ProgressView(value: 0).tint(cyan)
-                        Text("Chưa có dữ liệu từ thiết bị").font(.caption).foregroundStyle(.secondary)
-                    }
-                    .padding(18).background(panel, in: RoundedRectangle(cornerRadius: 20))
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("CỔNG SẠC").font(.caption.bold()).tracking(1.5).foregroundStyle(cyan)
-                        port("USB-C 1", detail: "Điện áp -- V  •  Dòng điện -- A")
-                        port("USB-C 2", detail: "Điện áp -- V  •  Dòng điện -- A")
-                        port("USB-A", detail: "Điện áp -- V  •  Dòng điện -- A")
-                    }
-                    .padding(18).background(panel, in: RoundedRectangle(cornerRadius: 20))
-                    Text("BẢN DỰNG GIAO DIỆN • Chưa kết nối Bluetooth. Các chỉ số chưa phải dữ liệu thực.")
-                        .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text("Giai đoạn 1: quét BLE, kết nối và khám phá GATT. Chưa xác thực MIoT, chưa đọc telemetry và chưa gửi lệnh điều khiển.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(20)
+                .padding(18)
             }
         }
     }
 
-    private func metric(_ title: String, value: String, symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(cyan)
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.title2.bold()).foregroundStyle(.white)
+    private var header: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 5) {
+                Text("CUKTECH").font(.caption.weight(.bold)).tracking(3).foregroundStyle(cyan)
+                Text("10 Ultra").font(.largeTitle.bold()).foregroundStyle(.white)
+            }
+            Spacer()
+            Label(bluetooth.connectedName == nil ? "Chưa kết nối" : "Đã kết nối",
+                  systemImage: bluetooth.connectedName == nil ? "bolt.slash.circle" : "bolt.circle.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(bluetooth.connectedName == nil ? .orange : cyan)
+                .padding(.horizontal, 11).padding(.vertical, 9)
+                .background(panel, in: Capsule())
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var connectionPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("KẾT NỐI BLUETOOTH").font(.caption.bold()).tracking(1.3).foregroundStyle(cyan)
+            Text(bluetooth.stateText).font(.subheadline).foregroundStyle(.white)
+            HStack(spacing: 10) {
+                Button {
+                    bluetooth.startScan()
+                } label: {
+                    Label("Quét BLE", systemImage: "dot.radiowaves.left.and.right")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(cyan).foregroundStyle(.black)
+                .disabled(bluetooth.isScanning || bluetooth.connectedName != nil)
+
+                if bluetooth.isScanning {
+                    Button("Dừng") { bluetooth.stopScan() }
+                        .buttonStyle(.bordered)
+                }
+                if bluetooth.connectedName != nil {
+                    Button("Ngắt") { bluetooth.disconnect() }
+                        .buttonStyle(.bordered).tint(.orange)
+                }
+            }
+        }
         .padding(16).background(panel, in: RoundedRectangle(cornerRadius: 18))
     }
 
-    private func port(_ name: String, detail: String) -> some View {
-        HStack {
-            Image(systemName: "cable.connector").foregroundStyle(cyan)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.headline).foregroundStyle(.white)
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+    private var devicePanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("THIẾT BỊ TÌM THẤY · \(bluetooth.devices.count)")
+                .font(.caption.bold()).tracking(1.2).foregroundStyle(cyan)
+            if bluetooth.devices.isEmpty {
+                Text("Nhấn Quét BLE, sau đó chọn CUKTECH 10 Ultra.")
+                    .font(.subheadline).foregroundStyle(.secondary)
             }
-            Spacer()
-            Circle().fill(.gray).frame(width: 8, height: 8)
+            ForEach(bluetooth.devices) { device in
+                Button {
+                    bluetooth.connect(device)
+                } label: {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(device.name).font(.headline).foregroundStyle(.white)
+                            Text("RSSI \(device.rssi) dBm · \(device.id.uuidString.prefix(8))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").foregroundStyle(cyan)
+                    }
+                    .padding(.vertical, 7)
+                }
+                .buttonStyle(.plain)
+                Divider().overlay(.white.opacity(0.08))
+            }
         }
-        .padding(.vertical, 5)
+        .padding(16).background(panel, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func gattPanel(name: String) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("GATT · \(name)").font(.caption.bold()).tracking(1.2).foregroundStyle(cyan)
+            Text("Services: \(bluetooth.services.count) · Characteristics: \(bluetooth.characteristics.count)")
+                .font(.subheadline).foregroundStyle(.secondary)
+            ForEach(bluetooth.characteristics) { item in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(item.uuid).font(.system(.caption, design: .monospaced)).foregroundStyle(.white)
+                    Text(item.properties).font(.caption2).foregroundStyle(cyan)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 5)
+                Divider().overlay(.white.opacity(0.08))
+            }
+            if bluetooth.characteristics.isEmpty {
+                Text("Đang chờ dữ liệu GATT…").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .padding(16).background(panel, in: RoundedRectangle(cornerRadius: 18))
     }
 }
